@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import random
+import re
 import string
 import time
 from datetime import datetime, timedelta, timezone
@@ -131,6 +132,11 @@ class PasarGuardClient:
                         body = await resp.json()
                         raise PermissionError(body.get("detail", "Permission denied"))
                     if 400 <= resp.status < 500 and resp.status != 401:
+                        try:
+                            err_body = await resp.text()
+                            logger.error(f"PasarGuard {resp.status} on {method} {path}: {err_body[:500]}")
+                        except Exception:
+                            pass
                         resp.raise_for_status()
                     resp.raise_for_status()
                     return await resp.json()
@@ -178,9 +184,21 @@ class PasarGuardClient:
     ) -> dict:
         base_name = ""
         if custom_username:
-            clean = "".join(c for c in custom_username if c.isalnum() or c in "_-").replace("-", "_")
-            if clean:
-                base_name = clean.lower()
+            # Convert Persian/Arabic digits to ASCII first, then keep strictly ASCII [a-z0-9_]
+            digit_map = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
+            raw_u = custom_username.translate(digit_map).strip().lower().replace("-", "_")
+            ascii_u = re.sub(r"[^a-z0-9_]", "", raw_u)
+            ascii_u = re.sub(r"_+", "_", ascii_u).strip("_")
+            had_stripped_chars = ascii_u != re.sub(r"_+", "_", raw_u).strip("_")
+            if ascii_u and not had_stripped_chars and 3 <= len(ascii_u) <= 64:
+                base_name = ascii_u
+            elif ascii_u:
+                # e.g. legacy order with Persian suffix like 'Netmeli-امین' -> 'netmeli_a7k2'
+                rand_sfx = "".join(random.choices(string.ascii_lowercase + string.digits, k=4))
+                prefix_part = ascii_u[:55].rstrip("_") or "netmeli"
+                base_name = f"{prefix_part}_{rand_sfx}"
+            else:
+                base_name = self._generate_username(telegram_id, "nm")
 
         for attempt in range(5):
             if base_name and attempt == 0:

@@ -39,6 +39,8 @@ async def sync():
     templates = []
     try:
         await panel.start()
+        if not panel.is_configured:
+            raise RuntimeError("panel not configured")
         templates = await panel.get_templates()
         print(f"Fetched {len(templates)} templates from PasarGuard.")
     except Exception as exc:
@@ -82,11 +84,11 @@ async def sync():
             else:
                 is_visible = (duration_days >= 30)
 
-            # Check if plan already exists for this template
+            # Check if plan already exists for this template & name (safe when Android/iOS share template_id)
             result = await session.execute(
-                select(Plan).where(Plan.pasarguard_template_id == t_id)
+                select(Plan).where(Plan.pasarguard_template_id == t_id, Plan.name == name)
             )
-            existing = result.scalar_one_or_none()
+            existing = result.scalars().first()
             if existing:
                 existing.name = name
                 existing.data_gb = data_gb

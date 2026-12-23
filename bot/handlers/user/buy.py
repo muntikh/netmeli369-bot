@@ -7,6 +7,7 @@ from html import escape as html_escape
 from typing import Any, Optional
 
 from aiogram import F, Router, types
+from aiogram.exceptions import TelegramBadRequest
 from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
 from aiogram.types import BufferedInputFile, InlineKeyboardButton, InlineKeyboardMarkup
@@ -536,17 +537,30 @@ async def random_config_name(callback: types.CallbackQuery, state: FSMContext) -
 
 @router.message(BuyStates.entering_config_name, F.text)
 async def custom_config_name_message(message: types.Message, state: FSMContext) -> None:
-    raw = message.text.strip()
-    clean = "".join(c for c in raw if c.isalnum() or c in "-_")
+    digit_map = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
+    raw = message.text.translate(digit_map).strip()
+    allowed_ascii = set(string.ascii_letters + string.digits + "-_")
+    clean = "".join(c for c in raw if c in allowed_ascii).strip("-_")
     if not clean:
-        await message.answer("❌ لطفاً یک نام انگلیسی معتبر ارسال کنید:")
+        await message.answer(
+            "❌ نام کانفیگ فقط باید با <b>حروف و اعداد انگلیسی</b> باشد (مثلاً <code>amin</code> یا <code>pro123</code>).\n"
+            "لطفاً دوباره ارسال کنید یا روی <b>«🎲 تولید نام تصادفی»</b> بزنید:",
+            parse_mode="HTML",
+        )
         return
 
     lower = clean.lower()
-    if lower.startswith("netmeli-") or lower.startswith("netmeli_"):
-        config_name = f"Netmeli-{clean[8:]}"
+    if lower == "netmeli" or lower.startswith("netmeli-") or lower.startswith("netmeli_"):
+        suffix = clean[8:].strip("-_") if len(clean) > 7 else ""
+        if not suffix:
+            await message.answer(
+                "❌ لطفاً بعد از <code>Netmeli-</code> یک نام انگلیسی کوتاه هم اضافه کنید (مثلاً <code>Netmeli-amin</code>):",
+                parse_mode="HTML",
+            )
+            return
+        config_name = f"Netmeli-{suffix[:40]}"
     else:
-        config_name = f"Netmeli-{clean}"
+        config_name = f"Netmeli-{clean[:40]}"
 
     await state.update_data(config_name=config_name)
     await show_pre_invoice(message, state)
@@ -1047,13 +1061,16 @@ async def _pay_buy_instant(
                 f"💵 مبلغ <b>{final_price:,} تومان</b> از موجودی کیف پول شما کسر گردید.\n"
             )
         )
-        await callback.message.edit_text(
-            f"{pay_note}"
-            f"📌 کد سفارش: <code>{order.id}</code>\n\n"
-            f"⏳ مشکلی در دریافت اولیه کانفیگ رخ داد. لطفاً دکمه تلاش مجدد را بزنید:",
-            parse_mode="HTML",
-            reply_markup=retry_kb,
-        )
+        try:
+            await callback.message.edit_text(
+                f"{pay_note}"
+                f"📌 کد سفارش: <code>{order.id}</code>\n\n"
+                f"⏳ مشکلی در دریافت اولیه کانفیگ رخ داد. لطفاً دکمه تلاش مجدد را بزنید:",
+                parse_mode="HTML",
+                reply_markup=retry_kb,
+            )
+        except TelegramBadRequest:
+            pass
 
 
 # ══════════════════════════════════════════════════════════════
@@ -1370,13 +1387,16 @@ async def user_choose_direct(callback: types.CallbackQuery, state: FSMContext) -
                 ],
             ]
         )
-        await callback.message.edit_text(
-            f"🚨 <b>خطا در ساخت اکانت در پنل!</b>\n\n"
-            f"مبلغ <b>{amount_toman:,} تومان</b> در کیف پول شما کاملاً محفوظ است.\n\n"
-            f"می‌توانید مجدداً تلاش نمایید یا مبلغ را در کیف پول نگه دارید:",
-            parse_mode="HTML",
-            reply_markup=retry_kb,
-        )
+        try:
+            await callback.message.edit_text(
+                f"🚨 <b>خطا در ساخت اکانت در پنل!</b>\n\n"
+                f"مبلغ <b>{amount_toman:,} تومان</b> در کیف پول شما کاملاً محفوظ است.\n\n"
+                f"می‌توانید مجدداً تلاش نمایید یا مبلغ را در کیف پول نگه دارید:",
+                parse_mode="HTML",
+                reply_markup=retry_kb,
+            )
+        except TelegramBadRequest:
+            pass
         return
 
     async with AsyncSessionLocal() as session:
