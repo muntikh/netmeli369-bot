@@ -383,6 +383,12 @@ PRESET_BROADCAST_BUTTONS = [
         "param": None,
         "direct_url": "https://t.me/AMIN_4918",
     },
+    {
+        "id": "channel",
+        "btn_text": "📢 کانال تلگرام",
+        "param": None,
+        "direct_url": "https://t.me/Netmeli_369",
+    },
 ]
 
 
@@ -897,9 +903,9 @@ async def on_preset_manual_button_request(callback: types.CallbackQuery, state: 
         "⌨️ <b>ورود دستی دکمه شیشه‌ای دلخواه:</b>\n\n"
         "لطفاً متن و لینک دکمه خود را با فرمت <code>عنوان + لینک</code> ارسال فرمایید:\n\n"
         "▫️ <b>نمونه یک دکمه:</b>\n"
-        "<code>ورود به ربات + https://t.me/Netmeli369bot</code>\n\n"
+        "<code>کانال اطلاع‌رسانی + https://t.me/Netmeli_369</code>\n\n"
         "▫️ <b>نمونه دو دکمه در یک ردیف (با علامت |):</b>\n"
-        "<code>ورود به ربات + https://t.me/Netmeli369bot | پشتیبانی + https://t.me/AMIN_4918</code>"
+        "<code>کانال ما + https://t.me/Netmeli_369 | پشتیبانی + https://t.me/AMIN_4918</code>"
     )
     markup = types.InlineKeyboardMarkup(
         inline_keyboard=[

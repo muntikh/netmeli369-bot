@@ -63,7 +63,7 @@ jobs:
           PANEL_USERNAME: ${{ secrets.PANEL_USERNAME }}
           PANEL_PASSWORD: ${{ secrets.PANEL_PASSWORD }}
           DATABASE_URL: "sqlite+aiosqlite:///./bot.db"
-          MANDATORY_CHANNELS_RAW: ${{ secrets.MANDATORY_CHANNELS_RAW }}
+          MANDATORY_CHANNELS_RAW: ${{ secrets.MANDATORY_CHANNELS_RAW || '@Netmeli_369' }}
           ORDER_EXPIRY_MINUTES: 30
           LOG_LEVEL: INFO
           MAX_RUN_SECONDS: 14700 # ~4 hours and 5 minutes

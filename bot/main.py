@@ -31,6 +31,7 @@ from bot.handlers.user import (
     tariffs,
     tracking,
 )
+from bot.services import force_join
 from bot.services.pasarguard import panel
 from bot.services.scheduler import setup_scheduler
 from bot.services.stats import record_user_activity, touch_user_last_seen_bg
@@ -262,15 +263,18 @@ async def main() -> None:
     )
     dp = Dispatcher(storage=MemoryStorage())
 
-    # Middlewares (Execution order: Throttling -> Maintenance -> NavigationReset)
+    # Middlewares (Execution order: Throttling -> Maintenance -> MandatoryJoin -> NavigationReset)
     dp.message.middleware(ThrottlingMiddleware())
     dp.callback_query.middleware(ThrottlingMiddleware())
     dp.message.middleware(MaintenanceMiddleware())
     dp.callback_query.middleware(MaintenanceMiddleware())
+    dp.message.middleware(force_join.MandatoryJoinMiddleware())
+    dp.callback_query.middleware(force_join.MandatoryJoinMiddleware())
     dp.message.middleware(NavigationFSMResetMiddleware())
     dp.callback_query.middleware(NavigationFSMResetMiddleware())
 
     # Register all routers
+    dp.include_router(force_join.router)
     dp.include_router(admin_panel.router)
     dp.include_router(admin_discounts.router)
     dp.include_router(start.router)

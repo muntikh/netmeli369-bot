@@ -27,7 +27,7 @@ class Settings(BaseSettings):
     database_url: str = "sqlite+aiosqlite:///./bot.db"
 
     # Bot behaviour
-    mandatory_channels_raw: str = ""
+    mandatory_channels_raw: str = "@Netmeli_369"
     order_expiry_minutes: int = 30
     free_trial_limit: int = 1
 
@@ -47,7 +47,10 @@ class Settings(BaseSettings):
 
     @property
     def mandatory_channels(self) -> list[str]:
-        return [x.strip() for x in self.mandatory_channels_raw.split(",") if x.strip()]
+        raw = (self.mandatory_channels_raw or "").strip()
+        if not raw or raw.lower() in {"off", "none", "false", "0", "-"}:
+            return []
+        return [x.strip() for x in raw.replace(";", ",").split(",") if x.strip()]
 
 
 settings = Settings()  # type: ignore[call-arg]

@@ -25,14 +25,32 @@ WELCOME_TEXT = (
 
 @router.message(CommandStart())
 async def cmd_start(message: types.Message, state: FSMContext) -> None:
+    args = message.text.split(maxsplit=1)
+    deep_arg = args[1].strip() if len(args) > 1 else ""
+    await send_start_flow(
+        bot=message.bot,
+        from_user=message.from_user,
+        chat_id=message.chat.id,
+        deep_arg=deep_arg,
+        state=state,
+        source_message=message,
+    )
+
+
+async def send_start_flow(
+    bot: Any,
+    from_user: types.User,
+    chat_id: int,
+    deep_arg: str,
+    state: FSMContext,
+    source_message: types.Message | None = None,
+) -> None:
     await state.clear()
-    user_id = message.from_user.id
+    user_id = from_user.id
     is_admin = is_admin_user(user_id)
 
     # Handle referral & deep-linking
     referral_code = None
-    args = message.text.split(maxsplit=1)
-    deep_arg = args[1].strip() if len(args) > 1 else ""
     if deep_arg.startswith("ref_"):
         referral_code = deep_arg.replace("ref_", "").strip()
 
@@ -59,8 +77,8 @@ async def cmd_start(message: types.Message, state: FSMContext) -> None:
         user = await get_or_create_user(
             session,
             telegram_id=user_id,
-            username=message.from_user.username,
-            full_name=message.from_user.full_name,
+            username=from_user.username,
+            full_name=from_user.full_name,
         )
 
         # Apply 2,000 Tomans referral bonus ONLY if strictly new user, never rewarded, and has no prior referrer
@@ -80,17 +98,17 @@ async def cmd_start(message: types.Message, state: FSMContext) -> None:
                     balance_after=referrer.balance_toman,
                     transaction_type=TransactionType.DEPOSIT,
                     status=TransactionStatus.SUCCESS,
-                    description=f"پاداش دعوت از کاربر @{message.from_user.username or user_id}",
+                    description=f"پاداش دعوت از کاربر @{from_user.username or user_id}",
                 )
                 session.add(txn)
                 await session.commit()
 
                 try:
-                    await message.bot.send_message(
+                    await bot.send_message(
                         chat_id=referrer.telegram_id,
                         text=(
                             "🎉 <b>پاداش دعوت کاربر جدید!</b>\n\n"
-                            f"کاربر @{message.from_user.username or 'جدید'} با لینک اختصاصی شما به ربات پیوست.\n"
+                            f"کاربر @{from_user.username or 'جدید'} با لینک اختصاصی شما به ربات پیوست.\n"
                             "مبلغ <b>۲,۰۰۰ تومان</b> پاداش به کیف پول شما واریز گردید! 🎁\n\n"
                             f"💰 <b>موجودی فعلی شما: {referrer.balance_toman:,} تومان</b>"
                         ),
@@ -101,19 +119,25 @@ async def cmd_start(message: types.Message, state: FSMContext) -> None:
 
     try:
         # 1. Set persistent keyboard under chat input
-        await message.answer(
-            WELCOME_TEXT.format(name=message.from_user.first_name or "کاربر"),
+        sent_welcome = await bot.send_message(
+            chat_id=chat_id,
+            text=WELCOME_TEXT.format(name=from_user.first_name or "کاربر"),
             parse_mode="HTML",
             reply_markup=main_menu_kb(is_admin=is_admin, user_id=user_id),
         )
 
         # 2. Show rich colorful inline menu inside chat
-        await message.answer(
-            "⚡️ <b>پنل دسترسی سریع نت ملی³⁶⁹:</b>\n"
-            "یکی از گزینه‌های زیر را انتخاب نمایید:",
+        await bot.send_message(
+            chat_id=chat_id,
+            text=(
+                "⚡️ <b>پنل دسترسی سریع نت ملی³⁶⁹:</b>\n"
+                "یکی از گزینه‌های زیر را انتخاب نمایید:"
+            ),
             parse_mode="HTML",
             reply_markup=main_menu_inline_kb(is_admin=is_admin, user_id=user_id),
         )
+
+        target_msg = source_message or sent_welcome
 
         # Handle deep-linking actions (e.g. from broadcast buttons & promo links)
         if deep_arg:
@@ -133,9 +157,12 @@ async def cmd_start(message: types.Message, state: FSMContext) -> None:
                     ok, disc, err_msg = await preview_discount_for_deeplink(s, raw_code, user_id)
                 norm_code = normalize_promo_code(raw_code)
                 if not ok or not disc:
-                    await message.answer(
-                        f"⚠️ <b>کد تخفیف <code>{html_escape(norm_code)}</code> فعال نیست</b>\n\n"
-                        f"▫️ {err_msg}",
+                    await bot.send_message(
+                        chat_id=chat_id,
+                        text=(
+                            f"⚠️ <b>کد تخفیف <code>{html_escape(norm_code)}</code> فعال نیست</b>\n\n"
+                            f"▫️ {err_msg}"
+                        ),
                         parse_mode="HTML",
                     )
                 else:
@@ -170,30 +197,34 @@ async def cmd_start(message: types.Message, state: FSMContext) -> None:
                             types.InlineKeyboardButton(text="♾️ خرید حجم اضافه", callback_data="extra:start")
                         ])
 
-                    await message.answer(
-                        f"🎁 <b>کد تخفیف ویژه برای شما فعال است!</b>\n\n"
-                        f"🔑 کد تخفیف: <code>{html_escape(disc.code)}</code>\n"
-                        f"💰 مقدار هدیه: <b>{format_discount_value(disc)}</b>\n\n"
-                        f"{rules_txt}\n\n"
-                        "برای استفاده، روی گزینه زیر بزنید یا کد را در مرحله پرداخت وارد نمایید:",
+                    await bot.send_message(
+                        chat_id=chat_id,
+                        text=(
+                            f"🎁 <b>کد تخفیف ویژه برای شما فعال است!</b>\n\n"
+                            f"🔑 کد تخفیف: <code>{html_escape(disc.code)}</code>\n"
+                            f"💰 مقدار هدیه: <b>{format_discount_value(disc)}</b>\n\n"
+                            f"{rules_txt}\n\n"
+                            "برای استفاده، روی گزینه زیر بزنید یا کد را در مرحله پرداخت وارد نمایید:"
+                        ),
                         parse_mode="HTML",
                         reply_markup=types.InlineKeyboardMarkup(inline_keyboard=cta_rows),
                     )
-            elif clean_arg in ("buy", "shop", "order", "new"):
-                from bot.handlers.user.buy import buy_start
-                await buy_start(message, state)
-            elif clean_arg in ("services", "my_services", "configs", "myservices"):
-                from bot.handlers.user.services import list_services
-                await list_services(message)
-            elif clean_arg in ("guide", "help", "tutorial", "learn"):
-                from bot.handlers.user.guide import show_guide
-                await show_guide(message)
-            elif clean_arg in ("wallet", "account", "balance"):
-                from bot.handlers.user.account import show_account
-                await show_account(message, state)
-            elif clean_arg in ("support", "ticket"):
-                from bot.handlers.user.support import start_support
-                await start_support(message, state)
+            elif source_message is not None:
+                if clean_arg in ("buy", "shop", "order", "new"):
+                    from bot.handlers.user.buy import buy_start
+                    await buy_start(target_msg, state)
+                elif clean_arg in ("services", "my_services", "configs", "myservices"):
+                    from bot.handlers.user.services import list_services
+                    await list_services(target_msg)
+                elif clean_arg in ("guide", "help", "tutorial", "learn"):
+                    from bot.handlers.user.guide import show_guide
+                    await show_guide(target_msg)
+                elif clean_arg in ("wallet", "account", "balance"):
+                    from bot.handlers.user.account import show_account
+                    await show_account(target_msg, state)
+                elif clean_arg in ("support", "ticket"):
+                    from bot.handlers.user.support import start_support
+                    await start_support(target_msg, state)
     except TelegramForbiddenError:
         logger.info(f"User {user_id} blocked the bot on /start")
         try:
